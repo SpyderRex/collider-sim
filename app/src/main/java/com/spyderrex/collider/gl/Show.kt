@@ -20,7 +20,7 @@ class Eye(val up: V3, var mid: V3, var az: Double, var el: Double, var far: Doub
     fun go(m: V3, a: Double, e: Double, d: Double, now: Boolean = false) { homeMid = m; home = doubleArrayOf(a, e, d); wMid = m; var t = a; while (t - az > PI) t -= 2 * PI; while (t - az < -PI) t += 2 * PI; wAz = t; wEl = e; wFar = d; if (now) { az = t; el = e; far = d; mid = m; place() } }
     fun reset() = go(homeMid, home[0], home[1], home[2])
     fun reach(d: Double) { wFar = d.coerceIn(min, max); home[2] = wFar }
-    fun step(dt: Double, sx: Double, sy: Double, keep: (V3) -> V3) { wAz += sx * 1.5 * dt; wEl = (wEl + sy * 1.15 * dt).coerceIn(elMin, elMax); val k = 1 - exp(-dt * 9); az += (wAz - az) * k; el += (wEl - el) * k; far *= exp(ln(wFar / far) * k); mid = mid + (wMid - mid) * k; place(); p = keep(p) }
+    fun step(dt: Double, sx: Double, sy: Double, keep: (V3) -> V3) { wAz += sx * 1.5 * dt; wEl = (wEl - sy * 1.15 * dt).coerceIn(elMin, elMax); val k = 1 - exp(-dt * 9); az += (wAz - az) * k; el += (wEl - el) * k; far *= exp(ln(wFar / far) * k); mid = mid + (wMid - mid) * k; place(); p = keep(p) }
     companion object { fun spinAbout(v: V3, a: V3, r: Double): V3 { val c = cos(r); val s = sin(r); return v * c + (a cross v) * s + a * ((a dot v) * (1 - c)) } }
 }
 
