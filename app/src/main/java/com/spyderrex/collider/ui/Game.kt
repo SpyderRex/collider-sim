@@ -13,7 +13,7 @@ import kotlin.concurrent.thread
 import kotlin.math.*
 
 /** What the glass shows, copied out of the game a dozen times a second. */
-class Hud(val place: Place = Place.VALLEY, val stage: Beam.Stage = Beam.Stage.EMPTY, val e: Double = 450.0, val goal: Double = 6800.0, val fill: Int = 0, val x: Double = 0.0, val y: Double = 0.0, val beta: Double = 11.0, val miss: Double = 0.0, val rate: Double = 0.0, val best: Double = 1.0, val count: Double = 0.0, val why: String = "", val t: Double = 0.0, val play: Boolean = false, val s: Double = 0.0, val v: Double = 0.0, val ev: Ev? = null, val picked: List<Part> = emptyList(), val look: Look = Look.SOLID, val apart: Boolean = false, val free: Boolean = false, val fps: Int = 0)
+class Hud(val place: Place = Place.VALLEY, val stage: Beam.Stage = Beam.Stage.EMPTY, val e: Double = 450.0, val goal: Double = 6800.0, val fill: Int = 0, val x: Double = 0.0, val y: Double = 0.0, val beta: Double = 11.0, val miss: Double = 0.0, val rate: Double = 0.0, val best: Double = 1.0, val count: Double = 0.0, val why: String = "", val t: Double = 0.0, val play: Boolean = false, val s: Double = 0.0, val v: Double = 0.0, val ev: Ev? = null, val picked: List<Part> = emptyList(), val look: Look = Look.SOLID, val apart: Boolean = false, val moved: Boolean = false, val fps: Int = 0)
 enum class Page { NONE, REAL, MAKE, HUNT, LEARN, LAYERS, SETTINGS }
 class Lesson(val name: String, val text: String, val kind: Kind, val n: Int, val want: P?, val yes: String)
 class Found(val id: String, val name: String, val mass: Double, val year: String, val text: String)
@@ -25,7 +25,7 @@ class GameVM(private val app: Application) : AndroidViewModel(app) {
     val found = mutableStateListOf<String>(); val mine = mutableStateListOf<String>(); var lesson by mutableStateOf(-1); var right by mutableStateOf(false); var opts by mutableStateOf(0); var bar by mutableStateOf(true); var massOff by mutableStateOf(false); var named by mutableStateOf(true)
 
     init { sound.on = prefs.getBoolean("sound", true); found.addAll(prefs.getStringSet("found", emptySet())!!); mine.addAll(prefs.getStringSet("mine", emptySet())!!)
-        thread(name = "load", priority = 7) { try { val a = app.assets; d = Data { a.open(it) }; w = Show(d) { a.open(it) }; named = prefs.getBoolean("names", true); w.names = named; w.hall = prefs.getBoolean("hall", true); r = Renderer(w, { a.open(it) }, ::load, bg); w.beam.moved = ::moved; ready = true; if (!prefs.getBoolean("been", false)) say("This is the real valley, with the real ring 300 feet under it. Drag to go around. Tap CMS to go down.") } catch (e: Throwable) { failed = e.stackTraceToString().take(600) } } }
+        thread(name = "load", priority = 7) { try { val a = app.assets; d = Data { a.open(it) }; w = Show(d) { a.open(it) }; named = prefs.getBoolean("names", true); w.names = named; w.hall = prefs.getBoolean("hall", true); r = Renderer(w, { a.open(it) }, ::load, bg); w.beam.moved = ::moved; ready = true; if (!prefs.getBoolean("been", false)) say("This is the real valley, with the real ring 300 feet under it. Drag to go around, pinch to get closer, slide with two fingers. Tap CMS to go down.") } catch (e: Throwable) { failed = e.stackTraceToString().take(600) } } }
     private fun load(n: String): Pix { val b = app.assets.open(n).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inPremultiplied = false }) }!!; val k = ByteBuffer.allocateDirect(b.byteCount); b.copyPixelsToBuffer(k); k.position(0); return Pix(b.width, b.height, k).also { b.recycle() } }
     fun run(k: () -> Unit) { if (ready) r.post.add(k) }
     fun say(s: String) { note = s; noteAt = System.currentTimeMillis() }
@@ -33,7 +33,7 @@ class GameVM(private val app: Application) : AndroidViewModel(app) {
     private var frame = 0; private var fps = 60.0; private var lastT = 0.0
     fun after(dt: Double) {
         fps += (1 / max(dt, .001) - fps) * .05; if (w.T >= 0 && lastT < 0 && w.ev != null) sound.boom(w.ev!!.kind != Kind.COSMIC); lastT = w.T; if (frame++ % 4 != 0) return; tune(); r.covered = page == Page.HUNT; val b = w.beam
-        hud = Hud(w.place, b.stage, b.e, b.goal, b.fill, b.x, b.y, b.beta, hypot(b.ox, b.oy), b.rate, b.best, b.count, b.why, w.T, w.play, w.s, w.v, w.ev, w.picked.toList(), w.look, w.apart > .5, w.eye?.free == true, fps.roundToInt())
+        hud = Hud(w.place, b.stage, b.e, b.goal, b.fill, b.x, b.y, b.beta, hypot(b.ox, b.oy), b.rate, b.best, b.count, b.why, w.T, w.play, w.s, w.v, w.ev, w.picked.toList(), w.look, w.apart > .5, (w.place == Place.VALLEY || w.place == Place.DETECTOR) && w.eye?.moved == true, fps.roundToInt())
         if (note != null && System.currentTimeMillis() - noteAt > 11000) note = null
     }
     @Volatile var share = 1f; var resize: ((Float) -> Unit)? = null; private var slow = 0; private var calm = 40
@@ -46,7 +46,7 @@ class GameVM(private val app: Application) : AndroidViewModel(app) {
     fun pick(c: Card?) { card = c; run { w.card = c; if (c != null && w.place == Place.VALLEY) { val n = when (c.id) { "ATLAS" -> 1; "ALICE" -> 2; "CMS" -> 5; "LHCb" -> 8; else -> 0 }; if (n > 0) { val p = w.spot(n); w.sky.go(V3(p.x, p.y, w.ground(p.x, p.y)), atan2(p.y, p.x) - .5, .5, 3800.0) } } } }
     fun down(c: Card) { val n = when (c.id) { "ATLAS" -> 1; "ALICE" -> 2; "CMS" -> 5; else -> 8 }; go(Place.TUNNEL); run { w.s = w.wrap(Ring.LENGTH / 8 * (n - 1) + 420); w.lookA = 0.0; w.lookE = -.06 } }
 
-    fun show(e: Ev?, teach: Boolean = false) { page = Page.NONE; card = null; bar = true; massOff = false; if (!teach) lesson = -1; run { w.place = Place.DETECTOR; w.card = null; w.names = if (teach) false else named; w.show(e); if (e != null) { val far = when (e.kind) { Kind.ZMM, Kind.H4L, Kind.Z4L, Kind.ZZ, Kind.COSMIC, Kind.JPSI, Kind.UPS -> 15.0; else -> 8.5 }; w.det.go(V3.O, .8, .25, far); w.det.spin = .05 } else w.look = Look.SOLID } }
+    fun show(e: Ev?, teach: Boolean = false) { page = Page.NONE; card = null; bar = true; massOff = false; if (!teach) lesson = -1; run { w.place = Place.DETECTOR; w.card = null; w.names = if (teach) false else named; w.show(e); if (e != null) { val far = when (e.kind) { Kind.ZMM, Kind.H4L, Kind.Z4L, Kind.ZZ, Kind.COSMIC, Kind.JPSI, Kind.UPS -> 15.0; else -> 8.5 }; w.det.go(V3.O, .8, .25, far) } else w.look = Look.SOLID } }
     fun next(k: Int) { val e = hud.ev ?: return; if (!e.real) { make(e.kind); return }; val l = d.of(e.kind); show(l[((l.indexOf(e) + k) % l.size + l.size) % l.size]) }
     val tev get() = if (hud.stage == Beam.Stage.ON) hud.e * 2 / 1000 else 13.6
     fun make(k: Kind) { val t = tev; val on = hud.stage == Beam.Stage.ON; run { val e = w.gen.make(k, t, if (on) 30 else 12); show(e) } }

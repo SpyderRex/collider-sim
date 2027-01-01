@@ -6,23 +6,21 @@ import kotlin.math.*
 enum class Place { VALLEY, TUNNEL, MAGNET, PIPE, CROSS, DETECTOR }
 enum class Look { SOLID, OPEN, GLASS }
 
-/** Going around something, or gliding on your own. Up is y in the detector and z in the valley. */
-class Eye(val up: V3, var mid: V3, var az: Double, var el: Double, var far: Double, val min: Double, val max: Double, val elMin: Double = -1.45, val elMax: Double = 1.45) {
-    private var wAz = az; private var wEl = el; private var wFar = far; private var wMid = mid; var free = false; var p = V3.O; var f = V3.X; private var v = 0.0; var spin = 0.0; private val side = if (abs(up.y) > .5) V3.X else V3.Y; private val fore = if (abs(up.y) > .5) V3.Z else V3.X
+/** Going around something. The stick or a finger turns the view, a pinch moves closer or farther, and two fingers slide it. It only moves while you're moving it. */
+class Eye(val up: V3, var mid: V3, var az: Double, var el: Double, var far: Double, val min: Double, val max: Double, val elMin: Double = -1.45, val elMax: Double = 1.45, private val flat: Boolean = false) {
+    private var wAz = az; private var wEl = el; private var wFar = far; private var wMid = mid; var p = V3.O; var f = V3.X; private val side = if (abs(up.y) > .5) V3.X else V3.Y; private val fore = if (abs(up.y) > .5) V3.Z else V3.X; private var home = doubleArrayOf(az, el, far); private var homeMid = mid
+    /** Whether the view has been slid off what it was looking at. */
+    val moved get() = (wMid - homeMid).len() > wFar * .04 || abs(ln(wFar / home[2])) > .9
     private fun dir(a: Double, e: Double) = side * (cos(e) * sin(a)) + fore * (cos(e) * cos(a)) + up * sin(e)
     init { place() }
     private fun place() { f = -dir(az, el); p = mid - f * far }
-    fun drag(dx: Double, dy: Double) { spin = 0.0; if (free) turn(dx * 1.6, dy * 1.6) else { wAz -= dx * 3.2; wEl = (wEl + dy * 2.4).coerceIn(elMin, elMax) } }
-    fun pinch(k: Double) { if (free) p = p + f * ((k - 1) * far * .8) else wFar = (wFar / k).coerceIn(min, max) }
-    fun reach(d: Double) { wFar = d.coerceIn(min, max) }
-    fun go(m: V3, a: Double, e: Double, d: Double, now: Boolean = false) { if (free) { free = false; val u = -f; el = asin((u dot up).coerceIn(-1.0, 1.0)); az = atan2(u dot side, u dot fore); far = (p - m).len().coerceIn(min, max); mid = p + f * far; v = 0.0 }; wMid = m; var t = a; while (t - az > PI) t -= 2 * PI; while (t - az < -PI) t += 2 * PI; wAz = t; wEl = e; wFar = d; if (now) { az = t; el = e; far = d; mid = m; place() } }
-    private fun turn(yaw: Double, pitch: Double) { var n = spinAbout(f, up, yaw); val r = (n cross up).unit(); val q = spinAbout(n, r, pitch); if (abs(q dot up) < .985) n = q; f = n.unit() }
-    /** The same hands as the rocket in Sigilwild: always gliding, the stick turns it, Boost is fast. */
-    fun step(dt: Double, sx: Double, sy: Double, boost: Boolean, slow: Boolean, base: Double, keep: (V3) -> V3) {
-        if (!free && (abs(sx) + abs(sy) > .08 || boost)) { free = true; v = base * .4 }
-        if (free) { turn(-sx * 1.5 * dt, -sy * 1.15 * dt); val want = base * (if (boost) 6.0 else if (slow) .0 else 1.0); v += (want - v) * (1 - exp(-dt * 2.6)); p = keep(p + f * (v * dt)) }
-        else { wAz += spin * dt; val k = 1 - exp(-dt * 7); az += (wAz - az) * k; el += (wEl - el) * k; far *= exp(ln(wFar / far) * k); mid = mid + (wMid - mid) * k; place() }
-    }
+    fun drag(dx: Double, dy: Double) { wAz -= dx * 3.2; wEl = (wEl + dy * 2.4).coerceIn(elMin, elMax) }
+    fun pinch(k: Double) { wFar = (wFar / k).coerceIn(min, max) }
+    fun slide(dx: Double, dy: Double, keep: (V3) -> V3) { val r = (f cross up).unit(); val u = if (flat) (up cross r).unit() else (r cross f).unit(); wMid = keep(wMid - r * (dx * far * .95) + u * (dy * far * .95 * (if (flat) 1.3 else 1.0))) }
+    fun go(m: V3, a: Double, e: Double, d: Double, now: Boolean = false) { homeMid = m; home = doubleArrayOf(a, e, d); wMid = m; var t = a; while (t - az > PI) t -= 2 * PI; while (t - az < -PI) t += 2 * PI; wAz = t; wEl = e; wFar = d; if (now) { az = t; el = e; far = d; mid = m; place() } }
+    fun reset() = go(homeMid, home[0], home[1], home[2])
+    fun reach(d: Double) { wFar = d.coerceIn(min, max); home[2] = wFar }
+    fun step(dt: Double, sx: Double, sy: Double, keep: (V3) -> V3) { wAz += sx * 1.5 * dt; wEl = (wEl + sy * 1.15 * dt).coerceIn(elMin, elMax); val k = 1 - exp(-dt * 9); az += (wAz - az) * k; el += (wEl - el) * k; far *= exp(ln(wFar / far) * k); mid = mid + (wMid - mid) * k; place(); p = keep(p) }
     companion object { fun spinAbout(v: V3, a: V3, r: Double): V3 { val c = cos(r); val s = sin(r); return v * c + (a cross v) * s + a * ((a dot v) * (1 - c)) } }
 }
 
@@ -48,7 +46,7 @@ class Show(val data: Data, open: (String) -> java.io.InputStream) {
     fun spot(n: Int) = at(Ring.LENGTH / 8 * (n - 1))
 
     // the valley
-    val sky = Eye(V3.Z, at(0.0) * .0 + V3(200.0, 0.0, 420.0), -2.2, .62, 15500.0, 700.0, 30000.0, .05, 1.5); var card: Card? = null
+    val sky = Eye(V3.Z, at(0.0) * .0 + V3(200.0, 0.0, 420.0), -2.2, .62, 15500.0, 700.0, 30000.0, .05, 1.5, true); var card: Card? = null
     // the tunnel
     var s = 420.0; var lookA = 0.0; var lookE = -.06; var v = 0.0; var want = 2.0; var side = -.62
     // the magnet, the crossing
@@ -63,16 +61,17 @@ class Show(val data: Data, open: (String) -> java.io.InputStream) {
     val end get() = 42.0
     fun drag(dx: Double, dy: Double) { if (place == Place.TUNNEL) { lookA += dx * 2.0; lookE = (lookE + dy * 1.6).coerceIn(-1.3, 1.3) } else eye?.drag(dx, dy) }
     fun pinch(k: Double) { eye?.pinch(k) }
+    fun slide(dx: Double, dy: Double) { when (place) { Place.VALLEY -> sky.slide(dx, dy) { m -> val x = m.x.coerceIn(x0 + 1500.0, x1 - 1500.0); val y = m.y.coerceIn(y0 + 1500.0, y1 - 1500.0); V3(x, y, ground(x, y)) }; Place.DETECTOR -> det.slide(dx, dy) { m -> V3(m.x.coerceIn(-9.0, 9.0), m.y.coerceIn(-8.0, 9.0), m.z.coerceIn(-22.0, 22.0)) }; else -> {} } }
 
     fun step(dt: Double) {
         clock += dt; if (place == Place.PIPE || place == Place.CROSS) { beam.hx = sx; beam.hy = sy }; beam.step(dt); if (place == Place.PIPE && beam.stage == Beam.Stage.AIM) { place = Place.CROSS; cross.go(V3.O, .6, .2, 30.0, true) }
         apartNow += (apart - apartNow) * (1 - exp(-dt * 2.2)); val w = if (look == Look.OPEN) 1.0 else 0.0; openNow += (w - openNow) * (1 - exp(-dt * 3.0)); if (abs(openNow - w) < .004) openNow = w
         when (place) {
-            Place.VALLEY -> sky.step(dt, sx, sy, boost, slow, 420.0) { p -> val x = p.x.coerceIn(x0 + 900.0, x1 - 900.0); val y = p.y.coerceIn(y0 + 900.0, y1 - 900.0); V3(x, y, p.z.coerceIn(ground(x, y) + 60, 14000.0)) }
+            Place.VALLEY -> sky.step(dt, sx, sy) { p -> val g = ground(p.x, p.y) + 60; if (p.z < g) V3(p.x, p.y, g) else p }
             Place.TUNNEL -> { val go = want * (1 - sy.coerceIn(-1.0, 1.0) * (if (sy < 0) 2.0 else 1.9)) * (if (boost) 12 else 1) * (if (slow) 0.0 else 1.0); v += (go - v) * (1 - exp(-dt * 2.5)); s = wrap(s + v * dt); lookA -= sx * 1.5 * dt; if (abs(sx) < .05 && abs(lookA) < .5) lookA *= exp(-dt * .6) }
-            Place.MAGNET -> mag.step(dt, 0.0, 0.0, false, false, .5) { it }
-            Place.CROSS -> { cross.reach(17 + (Ring.size(beam.e, beam.beta) * 3.2 + hypot(beam.ox, beam.oy) * 1.3) * 1e5); cross.step(dt, 0.0, 0.0, false, false, 8.0) { it } }
-            Place.DETECTOR -> { det.step(dt, sx, sy, boost, slow, 2.6) { p -> val r = 60.0; V3(p.x.coerceIn(-12.6, 12.6), p.y.coerceIn(-7.9, 14.8), p.z.coerceIn(-25.9, 25.9)).let { if (r > 0) it else p } }; if (play && ev != null) { T = min(end, T + dt * pace); if (T >= end) play = false } }
+            Place.MAGNET -> mag.step(dt, sx, sy) { it }
+            Place.CROSS -> { cross.reach(17 + (Ring.size(beam.e, beam.beta) * 3.2 + hypot(beam.ox, beam.oy) * 1.3) * 1e5); cross.step(dt, 0.0, 0.0) { it } }
+            Place.DETECTOR -> { det.step(dt, sx, sy) { p -> if (p.y < -8.3) V3(p.x, -8.3, p.z) else p }; if (play && ev != null) { T = min(end, T + dt * pace); if (T >= end) play = false } }
             else -> {}
         }
     }
