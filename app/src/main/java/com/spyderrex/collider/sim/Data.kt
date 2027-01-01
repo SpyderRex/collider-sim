@@ -29,6 +29,7 @@ class Hit(val det: Int, val e: Float, val x: Float, val y: Float, val z: Float)
 class Ev(val kind: Kind, val run: Int, val number: Long, val time: String, val met: Double, val metPhi: Double, val verts: List<V3>, val tracks: List<Trk>, val hits: List<Hit>, val parts: List<Part>, val chambers: IntArray, val real: Boolean, val tev: Double) {
     val heroes get() = parts.filter { it.hero }; val adds get() = heroes.size > 1 && kind != Kind.COSMIC && kind != Kind.TOP && kind != Kind.TT && kind != Kind.W; val mass get() = if (adds) heroes.fold(P4.O) { a, b -> a + b.p4 }.m else 0.0
     val id get() = "$run/$number"
+    val day get() = date.substringBeforeLast(',')
     /** "August 18, 2012, 2:12 pm" in the data's own clock (GMT). */
     val date: String get() { if (time.length < 17) return ""; val s = time.trim().split(' '); val d = s[0].split('-'); val M = mapOf("Jan" to "January", "Feb" to "February", "Mar" to "March", "Apr" to "April", "May" to "May", "Jun" to "June", "Jul" to "July", "Aug" to "August", "Sep" to "September", "Oct" to "October", "Nov" to "November", "Dec" to "December"); val h = s[1].substring(0, 2).toInt(); return "${M[d[1]]} ${d[2].toInt()}, ${d[0]}, ${if (h % 12 == 0) 12 else h % 12}:${s[1].substring(3, 5)} ${if (h < 12) "am" else "pm"} GMT" }
 }

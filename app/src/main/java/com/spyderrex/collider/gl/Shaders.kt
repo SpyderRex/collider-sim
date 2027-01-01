@@ -56,6 +56,7 @@ void main(){ vec3 c=texture(uT,vU).rgb; c*=c; vec3 N=normalize(vN); float d=leng
 """
     const val SKY_VS = H + "layout(location=0) in vec2 a; out vec2 v; void main(){ v=a; gl_Position=vec4(a,.9999,1.); }"
     const val SKY_FS = H + "in vec2 v; out vec4 o; uniform vec3 uF,uX,uY,uA,uB; void main(){ float h=normalize(uF+uX*v.x+uY*v.y).z; o=vec4(mix(uA,uB,smoothstep(-.02,.55,h)),1.); }"
+    const val PIC_FS = H + "in vec2 v; out vec4 o; uniform sampler2D uT; void main(){ o=vec4(texture(uT,v*.5+.5).rgb,0.); }"
     /** Inside the pipe, a little behind the protons. Millimeters. */
     const val PIPE_VS = H + """
 layout(location=0) in vec3 p; layout(location=1) in float a; uniform mat4 uP; uniform float uBend; uniform vec2 uE; out vec3 vQ; out float vA;

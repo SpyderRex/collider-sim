@@ -32,7 +32,7 @@ class GameVM(private val app: Application) : AndroidViewModel(app) {
 
     private var frame = 0; private var fps = 60.0; private var lastT = 0.0
     fun after(dt: Double) {
-        fps += (1 / max(dt, .001) - fps) * .05; if (w.T >= 0 && lastT < 0 && w.ev != null) sound.boom(w.ev!!.kind != Kind.COSMIC); lastT = w.T; if (frame++ % 4 != 0) return; tune(); val b = w.beam
+        fps += (1 / max(dt, .001) - fps) * .05; if (w.T >= 0 && lastT < 0 && w.ev != null) sound.boom(w.ev!!.kind != Kind.COSMIC); lastT = w.T; if (frame++ % 4 != 0) return; tune(); r.covered = page == Page.HUNT; val b = w.beam
         hud = Hud(w.place, b.stage, b.e, b.goal, b.fill, b.x, b.y, b.beta, hypot(b.ox, b.oy), b.rate, b.best, b.count, b.why, w.T, w.play, w.s, w.v, w.ev, w.picked.toList(), w.look, w.apart > .5, w.eye?.free == true, fps.roundToInt())
         if (note != null && System.currentTimeMillis() - noteAt > 11000) note = null
     }
