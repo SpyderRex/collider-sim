@@ -52,7 +52,7 @@ class Show(val data: Data, open: (String) -> java.io.InputStream) {
     // the tunnel
     var s = 420.0; var lookA = 0.0; var lookE = -.06; var v = 0.0; var want = 2.0; var side = -.62
     // the magnet, the crossing
-    val mag = Eye(V3.Y, V3(0.0, 0.0, 1.2), .55, .28, 2.0, .35, 4.5); val cross = Eye(V3.Y, V3.O, 1.15, .22, 30.0, 7.0, 80.0); val bang = ArrayList<FloatArray>()
+    val mag = Eye(V3.Y, V3(0.0, 0.0, 1.2), .55, .28, 2.0, .35, 4.5); val cross = Eye(V3.Y, V3.O, .6, .2, 30.0, 7.0, 80.0); val bang = ArrayList<FloatArray>()
     // the detector
     val det = Eye(V3.Y, V3.O, .85, .22, 24.0, .12, 27.0); @Volatile var look = Look.SOLID; var apart = 0.0; var apartNow = 0.0; var openNow = 0.0; @Volatile var ev: Ev? = null; var evTick = 0; var T = 60.0; var play = true; var pace = 7.0; var names = true; var hall = true
     val picked = ArrayList<Part>(); var pickTick = 0; val on = BooleanArray(8) { true } // silicon, crystals, brass, magnet, iron, muon chambers, forward
@@ -65,13 +65,13 @@ class Show(val data: Data, open: (String) -> java.io.InputStream) {
     fun pinch(k: Double) { eye?.pinch(k) }
 
     fun step(dt: Double) {
-        clock += dt; if (place == Place.PIPE || place == Place.CROSS) { beam.hx = sx; beam.hy = sy }; beam.step(dt); if (place == Place.PIPE && beam.stage == Beam.Stage.AIM) { place = Place.CROSS; cross.go(V3.O, 1.15, .22, 30.0, true) }
+        clock += dt; if (place == Place.PIPE || place == Place.CROSS) { beam.hx = sx; beam.hy = sy }; beam.step(dt); if (place == Place.PIPE && beam.stage == Beam.Stage.AIM) { place = Place.CROSS; cross.go(V3.O, .6, .2, 30.0, true) }
         apartNow += (apart - apartNow) * (1 - exp(-dt * 2.2)); val w = if (look == Look.OPEN) 1.0 else 0.0; openNow += (w - openNow) * (1 - exp(-dt * 3.0)); if (abs(openNow - w) < .004) openNow = w
         when (place) {
             Place.VALLEY -> sky.step(dt, sx, sy, boost, slow, 420.0) { p -> val x = p.x.coerceIn(x0 + 900.0, x1 - 900.0); val y = p.y.coerceIn(y0 + 900.0, y1 - 900.0); V3(x, y, p.z.coerceIn(ground(x, y) + 60, 14000.0)) }
             Place.TUNNEL -> { val go = want * (1 - sy.coerceIn(-1.0, 1.0) * (if (sy < 0) 2.0 else 1.9)) * (if (boost) 12 else 1) * (if (slow) 0.0 else 1.0); v += (go - v) * (1 - exp(-dt * 2.5)); s = wrap(s + v * dt); lookA -= sx * 1.5 * dt; if (abs(sx) < .05 && abs(lookA) < .5) lookA *= exp(-dt * .6) }
             Place.MAGNET -> mag.step(dt, 0.0, 0.0, false, false, .5) { it }
-            Place.CROSS -> { cross.reach(15 + (Ring.size(beam.e, beam.beta) * 3.2 + hypot(beam.ox, beam.oy) * 1.3) * 1e5); cross.step(dt, 0.0, 0.0, false, false, 8.0) { it } }
+            Place.CROSS -> { cross.reach(17 + (Ring.size(beam.e, beam.beta) * 3.2 + hypot(beam.ox, beam.oy) * 1.3) * 1e5); cross.step(dt, 0.0, 0.0, false, false, 8.0) { it } }
             Place.DETECTOR -> { det.step(dt, sx, sy, boost, slow, 2.6) { p -> val r = 60.0; V3(p.x.coerceIn(-12.6, 12.6), p.y.coerceIn(-7.9, 14.8), p.z.coerceIn(-25.9, 25.9)).let { if (r > 0) it else p } }; if (play && ev != null) { T = min(end, T + dt * pace); if (T >= end) play = false } }
             else -> {}
         }
