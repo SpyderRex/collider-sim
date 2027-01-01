@@ -18,9 +18,10 @@ class Eye(val up: V3, var mid: V3, var az: Double, var el: Double, var far: Doub
     fun pinch(k: Double) { wFar = (wFar / k).coerceIn(min, max) }
     fun slide(dx: Double, dy: Double, keep: (V3) -> V3) { val r = (f cross up).unit(); val u = if (flat) (up cross r).unit() else (r cross f).unit(); wMid = keep(wMid - r * (dx * far * .95) + u * (dy * far * .95 * (if (flat) 1.3 else 1.0))) }
     fun go(m: V3, a: Double, e: Double, d: Double, now: Boolean = false) { homeMid = m; home = doubleArrayOf(a, e, d); wMid = m; var t = a; while (t - az > PI) t -= 2 * PI; while (t - az < -PI) t += 2 * PI; wAz = t; wEl = e; wFar = d; if (now) { az = t; el = e; far = d; mid = m; place() } }
+    /** As close as the view may come right now, so it never ends up inside something solid. */ var least = 0.0; val away get() = -dir(wAz, wEl) * -1.0; val aim get() = wMid
     fun reset() = go(homeMid, home[0], home[1], home[2])
     fun reach(d: Double) { wFar = d.coerceIn(min, max); home[2] = wFar }
-    fun step(dt: Double, sx: Double, sy: Double, keep: (V3) -> V3) { wAz += sx * 1.5 * dt; wEl = (wEl - sy * 1.15 * dt).coerceIn(elMin, elMax); val k = 1 - exp(-dt * 9); az += (wAz - az) * k; el += (wEl - el) * k; far *= exp(ln(wFar / far) * k); mid = mid + (wMid - mid) * k; place(); p = keep(p) }
+    fun step(dt: Double, sx: Double, sy: Double, keep: (V3) -> V3) { wAz += sx * 1.5 * dt; wEl = (wEl - sy * 1.15 * dt).coerceIn(elMin, elMax); val k = 1 - exp(-dt * 9); az += (wAz - az) * k; el += (wEl - el) * k; far *= exp(ln(max(wFar, least) / far) * k); mid = mid + (wMid - mid) * k; place(); p = keep(p) }
     companion object { fun spinAbout(v: V3, a: V3, r: Double): V3 { val c = cos(r); val s = sin(r); return v * c + (a cross v) * s + a * ((a dot v) * (1 - c)) } }
 }
 
@@ -63,6 +64,9 @@ class Show(val data: Data, open: (String) -> java.io.InputStream) {
     fun pinch(k: Double) { eye?.pinch(k) }
     fun slide(dx: Double, dy: Double) { when (place) { Place.VALLEY -> sky.slide(dx, dy) { m -> val x = m.x.coerceIn(x0 + 1500.0, x1 - 1500.0); val y = m.y.coerceIn(y0 + 1500.0, y1 - 1500.0); V3(x, y, ground(x, y)) }; Place.DETECTOR -> det.slide(dx, dy) { m -> V3(m.x.coerceIn(-9.0, 9.0), m.y.coerceIn(-8.0, 9.0), m.z.coerceIn(-22.0, 22.0)) }; else -> {} } }
 
+    /** How far back from the middle of the view you have to stand to be outside the detector, or inside the piece that's cut away. */
+    private fun clear(): Double { if (look == Look.GLASS) return 0.0; val d = det.away; val m = det.aim; val a = Math.toDegrees(atan2(m.y + d.y * 6, m.x + d.x * 6)); val cut = look == Look.OPEN && a > -11 && a < 71 && hypot(d.x, d.y) > .45; val R = if (cut) 1.5 else 8.3; val Z = 11.4 + apartNow * 9.5; val q = d.x * d.x + d.y * d.y; val b = m.x * d.x + m.y * d.y; val c = m.x * m.x + m.y * m.y - R * R; val t = if (q < 1e-6) 1e9 else { val e = b * b - q * c; if (e < 0) return 0.0; (-b + sqrt(e)) / q }; val z = if (abs(d.z) < 1e-6) 1e9 else (if (d.z > 0) Z - m.z else -Z - m.z) / d.z; return max(0.0, min(t, max(0.0, z)) + .4) }
+
     fun step(dt: Double) {
         clock += dt; if (place == Place.PIPE || place == Place.CROSS) { beam.hx = sx; beam.hy = sy }; beam.step(dt); if (place == Place.PIPE && beam.stage == Beam.Stage.AIM) { place = Place.CROSS; cross.go(V3.O, .6, .2, 30.0, true) }
         apartNow += (apart - apartNow) * (1 - exp(-dt * 2.2)); val w = if (look == Look.OPEN) 1.0 else 0.0; openNow += (w - openNow) * (1 - exp(-dt * 3.0)); if (abs(openNow - w) < .004) openNow = w
@@ -71,7 +75,7 @@ class Show(val data: Data, open: (String) -> java.io.InputStream) {
             Place.TUNNEL -> { val go = want * (1 - sy.coerceIn(-1.0, 1.0) * (if (sy < 0) 2.0 else 1.9)) * (if (boost) 12 else 1) * (if (slow) 0.0 else 1.0); v += (go - v) * (1 - exp(-dt * 2.5)); s = wrap(s + v * dt); lookA -= sx * 1.5 * dt; if (abs(sx) < .05 && abs(lookA) < .5) lookA *= exp(-dt * .6) }
             Place.MAGNET -> mag.step(dt, sx, sy) { it }
             Place.CROSS -> { cross.reach(17 + (Ring.size(beam.e, beam.beta) * 3.2 + hypot(beam.ox, beam.oy) * 1.3) * 1e5); cross.step(dt, 0.0, 0.0) { it } }
-            Place.DETECTOR -> { det.step(dt, sx, sy) { p -> if (p.y < -8.3) V3(p.x, -8.3, p.z) else p }; if (play && ev != null) { T = min(end, T + dt * pace); if (T >= end) play = false } }
+            Place.DETECTOR -> { det.least = clear(); det.step(dt, sx, sy) { p -> if (p.y < -8.3) V3(p.x, -8.3, p.z) else p }; if (play && ev != null) { T = min(end, T + dt * pace); if (T >= end) play = false } }
             else -> {}
         }
     }
